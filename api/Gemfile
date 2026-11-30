@@ -33,9 +33,12 @@ gem "thruster", require: false
 gem "image_processing", "~> 1.2"
 
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
-# gem "rack-cors"
+gem "rack-cors"
 
 group :development, :test do
+  # Loads api/.env (gitignored) into ENV, so secrets like STRIPE_SECRET_KEY never live in tracked files
+  gem "dotenv-rails"
+
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
 
@@ -55,3 +58,5 @@ gem "faker", "~> 3.8", groups: [ :development, :test ]
 
 gem "webmock", "~> 3.34", group: :test
 gem "shoulda-matchers", "~> 8.0", group: :test
+
+gem "stripe", "~> 21.1"

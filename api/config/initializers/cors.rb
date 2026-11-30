@@ -1,16 +1,16 @@
-# Be sure to restart your server when you modify this file.
+# Browsers block a page on one origin from calling an API on another unless the API says it is allowed.
+# Only the React app's origin is allowed, never "*".
+# Set CORS_ORIGINS (comma separated) in production. The default is the Vite dev server.
+allowed_origins = ENV.fetch("CORS_ORIGINS", "http://localhost:5173").split(",").map(&:strip)
 
-# Avoid CORS issues when API is called from the frontend app.
-# Handle Cross-Origin Resource Sharing (CORS) in order to accept cross-origin Ajax requests.
+Rails.application.config.middleware.insert_before 0, Rack::Cors do
+  allow do
+    origins(*allowed_origins)
 
-# Read more: https://github.com/cyu/rack-cors
-
-# Rails.application.config.middleware.insert_before 0, Rack::Cors do
-#   allow do
-#     origins "example.com"
-#
-#     resource "*",
-#       headers: :any,
-#       methods: [:get, :post, :put, :patch, :delete, :options, :head]
-#   end
-# end
+    # Only the donor-facing API. The Stripe webhook is server to server and needs no CORS.
+    resource "/api/*",
+             headers: %w[Content-Type Idempotency-Key],
+             methods: %i[get post options],
+             max_age: 600
+  end
+end

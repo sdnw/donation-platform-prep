@@ -1,0 +1,166 @@
+/* Look inspired by a ticketing-site donation page: big bold heading, grey info box, round "preset amount"
+   radios, a dark-headed side panel, and one red call-to-action button. No logos or artwork are copied. */
+.donate {
+  --accent: #ff0037;
+  --ink: #141414;
+  --muted: #555;
+  --line: #dde0e5;
+  --panel: #f6f6f6;
+  --dark: #222;
+  font-family: 'Proxima Nova', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--ink);
+  max-width: 1224px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+  text-align: left;
+  background: #fff;
+  color-scheme: light;
+}
+
+.donate h1,
+.donate h2 {
+  color: var(--ink);
+  letter-spacing: normal;
+}
+
+.donate h1 {
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 600;
+  margin: 0 0 24px;
+}
+
+.donate-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.donate-intro {
+  background: var(--panel);
+  border-radius: 4px;
+  padding: 24px;
+  margin: 0 0 24px;
+  line-height: 1.6;
+}
+
+.donate h2 {
+  font-size: 26px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+
+/* preset amounts: a column of big round radios */
+.donate fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 20px;
+}
+.donate legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.amount-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.amount-option input[type='radio'] {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+}
+.amount-option input[type='radio']:checked {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 45%, #fff 50%);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.field label {
+  font-weight: 600;
+}
+.field input,
+.field select {
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.donate :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* the one red call to action */
+.donate-button {
+  font: inherit;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 4px;
+  padding: 16px 27px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.donate-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.donate-error {
+  color: #b3261e;
+  background: #fdecea;
+  border: 1px solid #f3b8b3;
+  border-radius: 4px;
+  padding: 12px;
+  margin: 0 0 16px;
+}
+
+/* side panel: dark header, white body */
+.donate-summary {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fff;
+}
+.donate-summary h2 {
+  background: var(--dark);
+  color: #fff;
+  text-align: center;
+  font-size: 26px;
+  margin: 0;
+  padding: 16px;
+}
+.donate-summary .body {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.donate-summary .thanks {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .donate-layout {
+    grid-template-columns: 1fr;
+  }
+}
