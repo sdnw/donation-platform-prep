@@ -4,6 +4,8 @@ A Rails API and a React app for taking one-time donations with Stripe. It is a f
 
 > **Status:** the donor flow works end to end in Stripe test mode. The Stripe webhook is built and tested with signed test events (not tried with real Stripe). Admin, reports and recurring gifts are **not built**. See [What is not built](#what-is-not-built).
 
+![The donate form after a successful test-mode gift: fund dropdown, preset amounts, name and email, and a "Your gift" panel showing Thank you, $50.00, pending](docs/images/donate-form.png)
+
 ## What it does
 
 1. The React form loads the active funds and preselects the default one.
