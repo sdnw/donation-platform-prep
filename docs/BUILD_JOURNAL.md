@@ -200,3 +200,90 @@ Open items carried over: the Phase 1 phase gate (draw the schema from memory, qu
 8. **Why 201 vs 200?** 201 means a new record was created. A replay with the same key creates nothing, so it is 200.
 9. **Why no donor details on the status page?** The id in the URL is guessable.
 10. **Why a header for the idempotency key?** It describes the request, not the donation data, and Stripe does the same.
+
+---
+
+## Phase 3: Payments and idempotency (Nov 27-29, PR #5)
+
+| What we did | Why |
+| --- | --- |
+| Added the `stripe` gem and an initializer that reads `ENV["STRIPE_SECRET_KEY"]` | A secret never goes in a tracked file. Test mode only (`sk_test_`) |
+| `Stripe.max_network_retries = 2` | Safe to retry because every PaymentIntent create carries an idempotency key |
+| `Donations::Create` service object returning a `Result` struct | The controller only reads params and picks the status code. The rules live in one testable place |
+| Replay check first: same key returns the first donation | A double click or network retry must not charge twice |
+| Save the **pending** donation BEFORE calling Stripe | If we called Stripe first and the save failed, there would be a PaymentIntent with no donation row |
+| Same Idempotency-Key passed to Stripe | Stripe also de-duplicates, so our key protects both sides |
+| Invalid data stops before Stripe (422) | Never create a payment for a donation we would reject |
+| Stripe error marks the donation `failed` and returns 502 | 502 = our request was fine, the service behind us failed. A failed donation stays failed, a new attempt needs a new key |
+| Raw Stripe error text is logged, donors get "Payment could not be started. Please try again." | Raw errors leak internals (we saw "No API key provided" in the browser) |
+| `rack-cors`: only `http://localhost:5173` (env `CORS_ORIGINS`), only `/api/*`, headers `Content-Type` and `Idempotency-Key` | Browsers block cross-origin calls unless the API allows them. A custom header forces a preflight `OPTIONS` request |
+| WebMock blocks all real HTTP in specs, with shared stubs in `spec/support/stripe_stubs.rb` | Specs must never reach Stripe. The stubs are reused by the service and request specs |
+| `dotenv-rails` loads a gitignored `api/.env`. `api/.env.example` is committed with a blank key | Secrets live in one ignored file, and new developers can see which variables exist |
+
+**Checked for real:** ran the app against Stripe test mode. A $50 gift made 1 donation and 1 PaymentIntent (shows as Incomplete in the dashboard). Sending the same key twice more returned 200 with the same donation. Rows with that key: 1.
+
+**Specs:** 59 examples, 0 failures. Service specs (5), request specs for create (8) and show (2), CORS (3).
+
+**Mistakes and lessons**
+| Mistake | Lesson |
+| --- | --- |
+| Pasted the key into `stripe.rb`, then into `.env.example` | Only `.env` holds the real key. The other files hold the variable's NAME. `ENV["sk_test_..."]` looks up a variable called that and finds nothing |
+| I did not know the key had not been committed until I checked | Check with `git log -p` and `git diff --cached` before every commit. A GitGuardian scan on the PR passed |
+| Said the `4242` test card would work | Our API only creates the PaymentIntent. Entering a card needs Stripe.js, which is out of scope |
+| `ENV["X"] \|\| "dummy"` in the test env | A dummy key keeps specs from needing a real one, and WebMock blocks the network anyway |
+
+**Not built (explain only):** the Stripe webhook that flips pending to succeeded and ignores repeated events. The route exists in `routes.rb` but the controller does not. The replay path that finishes a pending donation with no PaymentIntent id has no spec yet.
+
+**Interview talking points**
+11. **Why save the pending donation before calling Stripe?** So there is never a PaymentIntent without a matching row. If Stripe then fails we mark it failed.
+12. **What happens on a double click?** The button is disabled while sending, and the same Idempotency-Key returns the first donation (200). Stripe gets the same key too.
+13. **Two requests with the same key at the same moment?** Both can pass the `find_by`. The unique index makes one insert fail with `RecordNotUnique`, and we return the winner's donation.
+14. **Why 502?** The donor's request was valid. Stripe, the service behind us, failed.
+15. **What is CORS and why a preflight?** The browser asks the API first if the React origin may call it. The custom `Idempotency-Key` header triggers the preflight, so it must be in the allowed headers. CORS protects browsers only, it is not authentication.
+16. **How did you keep the secret key safe?** An environment variable loaded from a gitignored `.env`, test mode only, and I checked the diff for keys before committing.
+17. **How do you test Stripe without calling it?** WebMock blocks the network and stubs return canned PaymentIntents. The specs check bodies and counts, such as "Stripe was called once".
+
+---
+
+## Phase 4: React donate form (Nov 28-29, PR #5)
+
+| What we did | Why |
+| --- | --- |
+| Vitest, jsdom and Testing Library in `web/` | Same Vite config, so tests run fast and in the same setup as the app |
+| `src/api/donations.js` with `createDonation` and `fetchFunds` | The component does not know URLs or headers. The helper sets `Idempotency-Key` and throws `errors[0]` |
+| `response.json().catch(() => null)` | A proxy might return HTML. Parsing must not crash the error message |
+| Form state: funds, fundId, amount, name, email, status, errorMessage | `status` is `idle`, `submitting`, `success` or `error`, so the UI has one source of truth |
+| `useEffect` loads funds and preselects the one with `is_default` | Donors who do not choose still land on the General Fund |
+| Preset amounts and "Other amount" share ONE `amount` state | Two states could disagree. One cannot |
+| Dollars typed, cents sent: `Math.round(Number(amount) * 100)` | The API only takes integer cents |
+| **Idempotency-Key lifetime:** made on load, reused after an error, new after success, new when the amount or fund changes | Retrying the same gift must be the same key. A different gift is a different key |
+| Button disabled and says "Donating..." while sending | First defence against double clicks. The key is the second |
+| Error in `<p role="alert">` | Screen readers announce it, and tests can find it |
+| `index.css` replaced by a tiny reset | The Vite template forced a dark theme and a centred bordered page that fought the form |
+| One RTL test with the API module mocked | Tests the component, not the network. The Rails specs cover the real API |
+
+**Checked for real:** ran the form in a browser against Rails. Funds loaded with General Fund selected, picking $50 and submitting gave "Thank you, Amount $50.00, Status pending".
+
+**Mistakes and lessons**
+| Mistake | Lesson |
+| --- | --- |
+| The bottom of the JSX was pasted twice | Compile errors show up in `vite build`. Run it before asking for review |
+| `PRESET_AMOUNTS` used but never defined | Lint or a build catches undefined names |
+| `<form>` had no `onSubmit` | The button would never have reached `handleSubmit` |
+
+**Interview talking points**
+18. **When does the client make a new Idempotency-Key?** Once per gift attempt. Reuse it on a retry after an error. New after a success, or when the amount or fund changes.
+19. **Why is the amount sent as cents?** Floats cannot represent money exactly, so we send whole integers.
+20. **Why mock the API module in the test and not `fetch`?** The component test only cares what the component does with the helper. The real request is covered by the Rails request specs.
+21. **Controlled input?** The input's value comes from React state, and `onChange` updates that state, so React is the single source of truth.
+
+---
+
+## Status (Nov 29)
+- [x] Phases 0 to 4 merged (PR #5)
+- [x] 59 Rails specs, 1 React test, all green
+- [x] Real test-mode donation checked end to end
+- [ ] Phase 10: architecture sketch in the README (draft written, reword in your own words) and `docs/BUGS.md`
+- [ ] Planted-bug drill and write-from-blank kata
+- [ ] Phase 1 gate: reword `LEARNING_LOG.md`, answer the quiz, draw the schema from memory
+- [ ] Explain only: webhook de-duplication, admin, reports, recurring gifts
