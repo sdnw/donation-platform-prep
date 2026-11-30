@@ -2,7 +2,7 @@
 
 A Rails API and a React app for taking one-time donations with Stripe. It is a from-scratch rebuild of a donation workflow I built for a nonprofit, written to practise the parts that matter most: money handling, idempotency and testing.
 
-> **Status:** the donor flow works end to end in Stripe test mode. The webhook, admin, reports and recurring gifts are **not built**. See [What is not built](#what-is-not-built).
+> **Status:** the donor flow works end to end in Stripe test mode. The Stripe webhook is built and tested with signed test events (not tried with real Stripe). Admin, reports and recurring gifts are **not built**. See [What is not built](#what-is-not-built).
 
 ## What it does
 
@@ -20,7 +20,7 @@ flowchart LR
   R -->|HTTP and JSON<br/>Idempotency-Key header| A[Rails API<br/>:3000]
   A -->|SQL| P[(PostgreSQL)]
   A -->|create PaymentIntent<br/>same idempotency key| S[Stripe]
-  S -.->|webhook POST<br/>not built yet| A
+  S -->|webhook POST<br/>signed event| A
 ```
 
 - **Two apps, one job each.** React only renders and sends requests. Rails owns the rules, the database and the secret Stripe key, which never reaches the browser.
@@ -34,6 +34,7 @@ flowchart LR
 | `GET /api/v1/funds` | Active funds for the dropdown | 200 | |
 | `POST /api/v1/donations` | Create a donation and a PaymentIntent. Needs `Idempotency-Key` | 201 new, 200 replay | 400 missing header or params, 422 invalid data, 502 Stripe failed |
 | `GET /api/v1/donations/:id` | Status page. Six fields, no donor details because ids are guessable | 200 | 404 |
+| `POST /webhooks/stripe` | Stripe reports a finished payment. Checks the `Stripe-Signature` header, then updates the donation | 200 (also for repeats) | 400 bad or missing signature |
 
 Every error has one shape: `{ "errors": ["..."] }`.
 
@@ -75,6 +76,9 @@ Idempotency-Key: 6f1c0d0e-2c1e-4d8a-9a53-0d0f6d9b7f10
 | Racing requests with one key | The unique index makes one insert fail with `RecordNotUnique`, and the loser returns the winner's donation |
 | 502 when Stripe fails | The donor's request was valid. The service behind us failed. The donation is marked `failed` |
 | Raw Stripe errors are logged, not shown | Donors get a plain message. Internals stay in the log |
+| Webhook checks the signature over the **raw** body | Anyone can POST to a public URL. The signature proves Stripe sent it, and it covers the exact bytes |
+| Only a waiting donation moves status | A repeated webhook is a no-op, and a late event can never move a final status backwards. We still answer 200 so Stripe stops retrying |
+| `payment_intent.payment_failed` is ignored | The donor can retry the same PaymentIntent and succeed, and `failed` is final. Only `canceled` marks a donation failed |
 | `restrict_with_error` on donors and funds | Deleting a parent must never erase money history |
 
 ## Getting started
@@ -104,13 +108,14 @@ Open http://localhost:5173, pick an amount and donate. The PaymentIntent appears
 | Variable | Where | Purpose |
 | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | `api/.env` | Stripe test-mode secret key |
+| `STRIPE_WEBHOOK_SECRET` | `api/.env` | Webhook signing secret (`whsec_`), from `stripe listen` or the dashboard |
 | `CORS_ORIGINS` | API environment | Comma-separated allowed origins. Default `http://localhost:5173` |
 | `VITE_API_URL` | Web environment | API base URL. Default `http://localhost:3000` |
 
 ## Tests
 
 ```bash
-cd api && bundle exec rspec     # 59 examples, Stripe stubbed with WebMock
+cd api && bundle exec rspec     # 69 examples, Stripe stubbed with WebMock
 cd web && npm test              # React Testing Library, API module mocked
 ```
 
@@ -121,7 +126,8 @@ The Rails specs never reach Stripe: WebMock blocks the network and shared stubs 
 ```
 api/
   app/controllers/api/v1/   funds and donations controllers
-  app/services/donations/   Donations::Create (idempotency and Stripe)
+  app/controllers/webhooks/ Stripe webhook controller
+  app/services/donations/   Create (idempotency and Stripe), ApplyStripeEvent (webhook)
   app/models/               Donor, Fund, Donation
   config/initializers/      cors.rb, stripe.rb
   spec/                     models, requests, services, support/stripe_stubs.rb
@@ -134,7 +140,7 @@ docs/
 
 ## What is not built
 
-- **Stripe webhook** that flips a donation from pending to succeeded and ignores repeated events. The route is reserved, the controller is not written.
+- Trying the webhook against real Stripe (`stripe listen` and a `whsec_` secret). The specs sign their own test events.
 - Card entry with Stripe.js, so test donations stay `pending`.
 - Admin login and donation list, reports, and recurring (monthly) gifts.
 - Rejecting a replay whose amount or donor differs from the first request. Today the first donation simply wins.

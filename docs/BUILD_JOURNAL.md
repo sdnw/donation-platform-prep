@@ -279,11 +279,38 @@ Open items carried over: the Phase 1 phase gate (draw the schema from memory, qu
 
 ---
 
-## Status (Nov 29)
+## Phase 3b: Stripe webhook (Nov 30, PR #7)
+
+| What we did | Why |
+| --- | --- |
+| `POST /webhooks/stripe` in `Webhooks::StripeController` | Stripe calls us when a payment finishes. Without it a donation stays pending forever |
+| Signature check with `Stripe::Webhook.construct_event` on `request.raw_post` | Anyone can POST to a public URL. The signature covers the exact bytes, so parsed params would break it |
+| `STRIPE_WEBHOOK_SECRET` (whsec_), blank in `.env.example`, dummy in test | A second secret, handled like the first: environment only |
+| `Donations::ApplyStripeEvent` looks up the donation by `stripe_payment_intent_id` | The unique column makes the lookup safe |
+| Only pending or processing donations move | A repeat is a no-op, and a late event cannot move a final status backwards |
+| 200 for repeats, unknown payment intents and unhandled event types | A non-2xx makes Stripe retry for days |
+| 400 for a bad or missing signature, and an edited body | Nothing changes unless the proof checks out |
+| `payment_intent.succeeded` makes succeeded, `canceled` makes failed, `payment_failed` is ignored | A failed attempt can be retried on the same PaymentIntent, and `failed` is final |
+
+**Specs:** 10 request specs that sign their own test events (69 examples in total).
+
+**Not done:** not tried with real Stripe. That needs the Stripe CLI (`stripe listen`) and a `whsec_` secret in `.env`.
+
+**Interview talking points**
+22. **Why verify the signature?** Anyone can POST to a public URL. The signature proves Stripe sent it.
+23. **Why the raw body?** The signature covers the exact bytes. Re-serialised JSON would not match.
+24. **How do you handle repeats?** Only a waiting donation changes, so a second delivery is a no-op, and we still answer 200 so Stripe stops retrying.
+25. **Why 200 for unknown donations?** A non-2xx makes Stripe retry for days. Log it and move on.
+26. **Why not mark failed on `payment_failed`?** The donor can retry the same PaymentIntent and succeed. `failed` is final.
+
+---
+
+## Status (Nov 30)
 - [x] Phases 0 to 4 merged (PR #5)
+- [x] Webhook built with 10 specs (PR #7)
 - [x] 59 Rails specs, 1 React test, all green
 - [x] Real test-mode donation checked end to end
 - [ ] Phase 10: architecture sketch in the README (draft written, reword in your own words) and `docs/BUGS.md`
 - [ ] Planted-bug drill and write-from-blank kata
 - [ ] Phase 1 gate: reword `LEARNING_LOG.md`, answer the quiz, draw the schema from memory
-- [ ] Explain only: webhook de-duplication, admin, reports, recurring gifts
+- [ ] Explain only: admin, reports, recurring gifts
