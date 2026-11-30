@@ -66,7 +66,9 @@ module Donations
       Result.new(donation: donation, client_secret: intent.client_secret, created: created, errors: [])
     rescue Stripe::StripeError => e
       donation.failed!
-      Result.new(donation: donation, created: created, errors: [ "Payment could not be started: #{e.message}" ],
+      # The detail goes to the log. Donors get a plain message, never Stripe's raw text.
+      Rails.logger.error("Stripe error for donation #{donation.id}: #{e.class}: #{e.message}")
+      Result.new(donation: donation, created: created, errors: [ "Payment could not be started. Please try again." ],
                  error_kind: :payment)
     end
 
@@ -78,7 +80,8 @@ module Donations
       secret = donation.stripe_payment_intent_id.present? ? retrieve_secret(donation) : nil
       Result.new(donation: donation, client_secret: secret, created: false, errors: [])
     rescue Stripe::StripeError => e
-      Result.new(donation: donation, created: false, errors: [ "Payment could not be loaded: #{e.message}" ],
+      Rails.logger.error("Stripe error replaying donation #{donation.id}: #{e.class}: #{e.message}")
+      Result.new(donation: donation, created: false, errors: [ "Payment could not be loaded. Please try again." ],
                  error_kind: :payment)
     end
 
